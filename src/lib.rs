@@ -38,4 +38,7 @@ pub mod retire;
 /// Axum router and state construction.
 pub mod server;
 /// Storage: the SQL behind each handler.
+/// Operational visibility.
+pub mod status;
+/// Storage: the SQL behind each handler.
 pub mod store;

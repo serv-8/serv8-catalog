@@ -20,6 +20,7 @@ use utoipa::OpenApi;
     ),
     paths(
         crate::handlers::health,
+        crate::status::operational_status,
         crate::admin::render_page,
         crate::handlers::list_items,
         crate::handlers::create_item,
@@ -41,6 +42,7 @@ use utoipa::OpenApi;
         crate::catalogue::get_workflow
     ),
     components(schemas(
+        crate::status::OperationalStatus,
         crate::handlers::ItemView,
         crate::handlers::CreateItemRequest,
         crate::handlers::CreateCommitmentRequest,
@@ -69,6 +71,7 @@ use utoipa::OpenApi;
     )),
     tags(
         (name = "health", description = "Liveness"),
+        (name = "status", description = "Operational lags"),
         (name = "definitions", description = "Export and import a definition set"),
         (name = "items", description = "Catalogue items and their lifecycle"),
         (name = "commitments", description = "Commitments and their targets"),
