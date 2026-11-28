@@ -42,7 +42,29 @@ pub async fn build_state(core: sentin8::shell::ServiceCore) -> anyhow::Result<Ap
         workload_registry,
         policy: core.admin.policy.clone(),
         admin: core.admin.clone(),
+        owner_endpoints: owner_endpoints(),
+        http: reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(5))
+            .build()
+            .map_err(|e| anyhow::anyhow!("owner client: {e}"))?,
     })
+}
+
+/// Resolve the endpoints of the services the retirement guard asks about.
+///
+/// The catalogue asks; it never reads. Each owner's count endpoint is the
+/// contract, and a service that is not deployed is absent from the map so the
+/// guard can skip its check rather than fail every retirement.
+fn owner_endpoints() -> std::collections::HashMap<&'static str, String> {
+    let cfg = sentin8::config::Sentin8Config::from_env();
+    let mut map = std::collections::HashMap::new();
+    for (owner, leaf) in [
+        ("serv8:ticket", "serv8-ticket"),
+        ("serv8:cmdb", "serv8-cmdb"),
+    ] {
+        map.insert(owner, format!("https://{}", cfg.platform_domain(leaf)));
+    }
+    map
 }
 
 /// Add this service's routes onto the shell-provided router.
@@ -58,6 +80,15 @@ pub fn routes(router: axum::Router<AppState>) -> axum::Router<AppState> {
         .route(
             "/v1/items/{id}/lifecycle",
             post(handlers::advance_lifecycle),
+        )
+        .route("/v1/items/{id}/retire", post(crate::retire::retire_item))
+        .route(
+            "/v1/items/{id}/workflow",
+            get(crate::catalogue::get_workflow).put(crate::catalogue::put_workflow),
+        )
+        .route(
+            "/v1/calendars/{id}/ical-sync",
+            post(crate::catalogue::ical_sync),
         )
         .route(
             "/v1/items/{id}/contracts",

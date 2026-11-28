@@ -38,6 +38,17 @@ pub struct AppState {
     pub policy: Arc<sentin8::shield::PolicyEngine>,
     /// The shared policy admin surface.
     pub admin: sentin8::shield::admin::SharedAdminState,
+    /// The endpoints of the services the retirement guard asks about.
+    ///
+    /// Keyed by service identity. A missing key means that owner is not
+    /// deployed, which is the conformance posture: the guard then skips that
+    /// check rather than refusing every retirement.
+    pub owner_endpoints: std::collections::HashMap<&'static str, String>,
+    /// A client for the retirement checks and the holiday feed.
+    ///
+    /// Its own client rather than a shared one: both calls are administrator
+    /// actions with a short timeout, which is not what the hot read paths want.
+    pub http: reqwest::Client,
 }
 
 impl sentin8::shield::admin::HasPolicyAdmin for AppState {

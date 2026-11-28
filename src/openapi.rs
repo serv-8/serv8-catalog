@@ -31,7 +31,11 @@ use utoipa::OpenApi;
         crate::handlers::commitment_calendar,
         crate::handlers::resolve_commitment,
         crate::handlers::escalation_plan,
-        crate::handlers::deadline
+        crate::handlers::deadline,
+        crate::retire::retire_item,
+        crate::catalogue::ical_sync,
+        crate::catalogue::put_workflow,
+        crate::catalogue::get_workflow
     ),
     components(schemas(
         crate::handlers::ItemView,
@@ -45,6 +49,11 @@ use utoipa::OpenApi;
         crate::handlers::ResolveCommitmentRequest,
         crate::handlers::EscalationPlanRequest,
         crate::handlers::DeadlineQuery,
+        crate::retire::RetirementBlocker,
+        crate::retire::RetirementRefused,
+        crate::catalogue::IcalSyncResult,
+        crate::catalogue::WorkflowRequest,
+        crate::catalogue::WorkflowView,
     )),
     tags(
         (name = "health", description = "Liveness"),

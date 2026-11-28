@@ -17,6 +17,8 @@
 
 /// Request authentication - certificate first, bearer fallback.
 pub mod auth;
+/// Holiday feed import and the request contract.
+pub mod catalogue;
 /// Pure domain logic: working-time arithmetic, commitment selection, escalation.
 pub mod domain;
 /// HTTP handlers.
@@ -27,6 +29,8 @@ pub mod openapi;
 pub mod policy;
 /// Service self-registration declarations.
 pub mod registration;
+/// Retirement guard.
+pub mod retire;
 /// Axum router and state construction.
 pub mod server;
 /// Storage: the SQL behind each handler.
