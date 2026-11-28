@@ -81,6 +81,14 @@ pub fn routes(router: axum::Router<AppState>) -> axum::Router<AppState> {
             "/v1/items/{id}/lifecycle",
             post(handlers::advance_lifecycle),
         )
+        .route(
+            "/v1/definitions/export",
+            get(crate::promotion::export_definitions),
+        )
+        .route(
+            "/v1/definitions/import",
+            post(crate::promotion::import_definitions),
+        )
         .route("/v1/items/{id}/retire", post(crate::retire::retire_item))
         .route(
             "/v1/items/{id}/workflow",

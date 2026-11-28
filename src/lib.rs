@@ -28,6 +28,8 @@ pub mod openapi;
 /// The Shield authorization bridge.
 pub mod policy;
 /// Service self-registration declarations.
+/// Configuration promotion between environments.
+pub mod promotion;
 pub mod registration;
 /// Retirement guard.
 pub mod retire;
