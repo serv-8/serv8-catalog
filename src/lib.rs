@@ -15,6 +15,8 @@
 
 #![deny(missing_docs)]
 
+/// The admin UI page definitions.
+pub mod admin;
 /// Request authentication - certificate first, bearer fallback.
 pub mod auth;
 /// Holiday feed import and the request contract.

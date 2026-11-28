@@ -20,6 +20,7 @@ use utoipa::OpenApi;
     ),
     paths(
         crate::handlers::health,
+        crate::admin::render_page,
         crate::handlers::list_items,
         crate::handlers::create_item,
         crate::handlers::advance_lifecycle,

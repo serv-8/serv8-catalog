@@ -24,6 +24,36 @@ const PG_ROLES: &[PgRole] = &[PgRole {
     cross_schema_grants: &[],
 }];
 
+/// The pages Sentin8:Dash renders for this service.
+///
+/// Declared rather than discovered: Dash builds its sidebar from this list, so a
+/// page that is not here is unreachable no matter what the renderer knows about.
+/// The Material Icons code points are the same ones the catalogue's own routes
+/// use, so the sidebar and the page header agree.
+const ADMIN_PAGES: &[sentin8::registration::AdminUiPage] = &[
+    sentin8::registration::AdminUiPage {
+        route: "items",
+        label: "Catalogue items",
+        ui_endpoint: "/v1/admin/ui/items",
+        data_endpoint: "/v1/items",
+        icon: "0xe8b8",
+    },
+    sentin8::registration::AdminUiPage {
+        route: "commitments",
+        label: "Commitments",
+        ui_endpoint: "/v1/admin/ui/commitments",
+        data_endpoint: "/v1/items",
+        icon: "0xe7f1",
+    },
+    sentin8::registration::AdminUiPage {
+        route: "calendars",
+        label: "Calendars",
+        ui_endpoint: "/v1/admin/ui/calendars",
+        data_endpoint: "/v1/service-levels",
+        icon: "0xe935",
+    },
+];
+
 const ADMIN_SCOPES: &[AdminScope] = &[
     AdminScope::Tuple("serv8:catalog:admin", "serv8:catalog:item:read"),
     AdminScope::Tuple("serv8:catalog:admin", "serv8:catalog:item:write"),
@@ -114,7 +144,12 @@ pub fn print(section: Option<String>) -> anyhow::Result<()> {
         error_codes: &[],
         consent_providers: &[],
         consent_flows: &[],
-        admin_ui: None,
+        admin_ui: Some(sentin8::registration::AdminUi {
+            label: "Serv8 Catalogue",
+            icon: "0xe8b8",
+            service_flag: "serv8_catalog",
+            pages: ADMIN_PAGES,
+        }),
         sql_migrations: vec![SqlMigration {
             version: 1,
             name: "init",
