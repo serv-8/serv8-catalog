@@ -443,9 +443,10 @@ must resolve through the working-day mode.
 | GET/PUT | `/v1/selection-rules` | service owner | `serv8:catalog:sla:write` | `sla:changed` |
 | GET/POST | `/v1/calendars` | service owner | `serv8:catalog:sla:write` | `sla:changed` |
 | PUT | `/v1/calendars/{id}/segments` | service owner | `serv8:catalog:sla:write` | `sla:changed` |
-| POST | `/v1/calendars/{id}/ical-sync` | service owner, cron | `serv8:catalog:sla:write` | `sla:changed` |
+| POST | `/v1/calendars/{id}/ical-sync` | service owner, cron | `serv8:catalog:calendar:write` | - |
 | GET/POST | `/v1/holidays` | service owner | `serv8:catalog:sla:write` | `sla:changed` |
 | PUT | `/v1/items/{id}/workflow` | service owner | `serv8:catalog:item:write` | `item:updated` |
+| GET | `/v1/items/{id}/workflow` | user, agent | `serv8:catalog:item:read` | - |
 | POST | `/v1/resolve-commitment` | M2M (ticket) | `serv8:catalog:sla:read` | - |
 | POST | `/v1/escalation-plan` | M2M (ops) | `serv8:catalog:sla:read` | - |
 | GET | `/v1/deadline` | M2M (ops, ticket) | `serv8:catalog:sla:read` | - |
@@ -546,12 +547,26 @@ flowchart TD
     supplier, an SLA a customer group, an OLA an internal team.
 14. Calendar segments for one day never overlap within a calendar.
 15. A holiday marked `is_perpetual` recurs annually on its month and day.
-16. An iCal import never deletes a manually entered holiday; it adds and updates
-    only feed-sourced rows.
-17. An item cannot be retired with open demand, live assets, or active contracts.
+16. An iCal import never deletes a holiday at all. It adds and updates
+    feed-sourced rows, and a date the feed stops publishing is counted and left
+    in place. The two reasons a date leaves a feed - the publisher withdrew it
+    or the publisher broke - are indistinguishable from here, and deleting on
+    the second opens a day the business had closed without anyone noticing. A
+    human removes a holiday; a feed may only add one.
+17. An item cannot be retired with open demand, live assets, or active
+    contracts. The checks are ordered from cheapest to resolve to most
+    expensive, and the first blocker is reported alone: an operator whose
+    service still has open tickets has a ticket problem, and listing the assets
+    as well invites fixing the wrong thing first. A check that cannot be
+    completed refuses the retirement, because a wrong refusal costs a delay and
+    a wrong pass costs an item that cannot be revived.
 18. Only a human may write the catalogue, a contract, a target, a calendar, or a
     rule.
-19. `request_schema` is valid JSON Schema; an invalid schema is refused at write.
+19. `request_schema` is valid JSON Schema; an invalid schema is refused at
+    write. A non-object root is refused, because a request is a document, and a
+    `required` entry naming no declared property is refused, because no request
+    could ever satisfy it and the contract would fail every submission with
+    nothing to show the requester.
 
 No `unsafe`.
 
