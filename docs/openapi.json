@@ -1,0 +1,1905 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Serv8:Catalog",
+    "description": "The definition plane: the service catalogue, the commitments that attach to it, the targets that carry the time values, the escalation rules, and the shared calendars every deadline is computed through.",
+    "license": {
+      "name": "Apache-2.0"
+    },
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/v1/admin/ui/{page}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Render one page definition.",
+        "description": "An unknown route is a 404 rather than a blank page, because Dash builds its\nsidebar from the same list and a route that is not in it is a bug rather than a\nuser gesture.",
+        "operationId": "render_page",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "path",
+            "description": "Page route",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page definition"
+          },
+          "404": {
+            "description": "No such page"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:admin": []
+          }
+        ]
+      }
+    },
+    "/v1/calendars/{id}/ical-sync": {
+      "post": {
+        "tags": [
+          "calendars"
+        ],
+        "summary": "Fetch a calendar's declared feed and merge its holidays in.",
+        "description": "Additive by construction: a holiday the feed stops publishing is counted as\nretained and left in place. See the module docs for why.",
+        "operationId": "ical_sync",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Calendar id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Feed merged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IcalSyncResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such calendar"
+          },
+          "409": {
+            "description": "The calendar declares no feed"
+          },
+          "502": {
+            "description": "The feed could not be read"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:calendar:write": []
+          }
+        ]
+      }
+    },
+    "/v1/deadline": {
+      "get": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "The single business-hours calculator.",
+        "description": "Given a commitment, a start instant, a metric, a request type, a priority and\nan accumulated pending duration, return the due instant and, when asked, the\nfiring instant of a named level. The computation order is fixed: due instant,\nthen the pending shift, then the level offset.",
+        "operationId": "deadline",
+        "parameters": [
+          {
+            "name": "service_level_id",
+            "in": "query",
+            "description": "Commitment",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Start instant, RFC 3339",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "metric",
+            "in": "query",
+            "description": "tto, ttu or ttr",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_type",
+            "in": "query",
+            "description": "incident or service_request",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "priority",
+            "in": "query",
+            "description": "Priority 1 to 4",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pending_minutes",
+            "in": "query",
+            "description": "Accumulated customer-pending minutes",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "level_ordinal",
+            "in": "query",
+            "description": "Level to compute the firing instant for",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The computed deadline"
+          },
+          "422": {
+            "description": "No target for this metric, request type and priority"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:sla:read": []
+          }
+        ]
+      }
+    },
+    "/v1/definitions/export": {
+      "get": {
+        "tags": [
+          "definitions"
+        ],
+        "summary": "Export this environment's definitions as a portable document.",
+        "operationId": "export_definitions",
+        "responses": {
+          "200": {
+            "description": "The definition set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefinitionSet"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:item:read": []
+          }
+        ]
+      }
+    },
+    "/v1/definitions/import": {
+      "post": {
+        "tags": [
+          "definitions"
+        ],
+        "summary": "Import a definition set as new records.",
+        "description": "Every record is created fresh in the target environment. Nothing is updated and\nnothing is shared: an import that updated an `env_id` would make one row serve\ntwo tenants, and a change made in one would silently change the other.",
+        "operationId": "import_definitions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefinitionSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Promoted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The document is not the expected format"
+          },
+          "422": {
+            "description": "The document references a code this environment does not have"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:item:write": []
+          }
+        ]
+      }
+    },
+    "/v1/escalation-plan": {
+      "post": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Return a commitment's active escalation levels with their criteria and\nactions, so the breach scan evaluates policy in one place.",
+        "operationId": "escalation_plan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EscalationPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Active levels with criteria and actions"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:sla:read": []
+          }
+        ]
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Liveness probe.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "Service is alive"
+          }
+        }
+      }
+    },
+    "/v1/internal/status": {
+      "get": {
+        "tags": [
+          "status"
+        ],
+        "summary": "Report the operational lags.",
+        "description": "Read-only and cheap: three aggregate queries over indexed predicates. It is\nsafe to poll on a short interval, which is what makes it useful as a health\nsignal rather than something an operator remembers to look at.",
+        "operationId": "operational_status",
+        "responses": {
+          "200": {
+            "description": "Operational lag report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationalStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/items": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "List catalogue items. `?state=live` is the documented boot snapshot every\nconsumer uses.",
+        "operationId": "list_items",
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Lifecycle filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Catalogue items"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:item:read": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Register a catalogue item. It starts at `pipeline`.",
+        "operationId": "create_item",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Item registered at pipeline"
+          },
+          "409": {
+            "description": "The code is already in use"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:item:write": []
+          }
+        ]
+      }
+    },
+    "/v1/items/{id}/contracts": {
+      "get": {
+        "tags": [
+          "commitments"
+        ],
+        "summary": "The commitments attached to an item.",
+        "operationId": "list_contracts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Commitments for the item"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:item:read": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "commitments"
+        ],
+        "summary": "Attach a commitment to an item.",
+        "description": "The kind determines the counterparty kind, so a caller cannot attach a\nsupplier contract to a customer group.",
+        "operationId": "create_commitment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCommitmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Commitment attached"
+          },
+          "400": {
+            "description": "Unknown commitment kind"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:sla:write": []
+          }
+        ]
+      }
+    },
+    "/v1/items/{id}/lifecycle": {
+      "post": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Advance an item's lifecycle one step.",
+        "operationId": "advance_lifecycle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lifecycle advanced"
+          },
+          "409": {
+            "description": "Illegal lifecycle move"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:item:write": []
+          }
+        ]
+      }
+    },
+    "/v1/items/{id}/retire": {
+      "post": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Retire a catalogue item after the three cross-service checks pass.",
+        "description": "The checks run in order of how cheaply they can be resolved, and the first\nblocker is reported on its own. The state flips only after all three pass,\nin one transaction with the outbox row, so a consumer never sees\n`item:retired` for an item that is still listed.",
+        "operationId": "retire_item",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Item retired"
+          },
+          "404": {
+            "description": "No such item"
+          },
+          "409": {
+            "description": "A blocking condition exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetirementRefused"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "An owning service could not confirm the check"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:item:retire": []
+          }
+        ]
+      }
+    },
+    "/v1/items/{id}/workflow": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Read the contract bound to an item.",
+        "operationId": "get_workflow",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The bound contract",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No contract is bound"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:item:read": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "items"
+        ],
+        "summary": "Bind a request contract to a catalogue item.",
+        "description": "The schema is validated before it is stored: a contract that no request can\nsatisfy is worse than no contract, because the request path fails at submit\ntime with nothing to show the requester.",
+        "operationId": "put_workflow",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Contract bound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The schema or the fulfilment kind is invalid"
+          },
+          "404": {
+            "description": "No such item"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:item:write": []
+          }
+        ]
+      }
+    },
+    "/v1/resolve-commitment": {
+      "post": {
+        "tags": [
+          "evaluation"
+        ],
+        "summary": "Resolve which commitment applies to a ticket.",
+        "description": "The single implementation of the selection precedence, so the ticket service\nrecords a decision instead of guessing.",
+        "operationId": "resolve_commitment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveCommitmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The applied commitment and the rule that matched"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:sla:read": []
+          }
+        ]
+      }
+    },
+    "/v1/service-levels/{id}/calendar": {
+      "get": {
+        "tags": [
+          "calendars"
+        ],
+        "summary": "A read of the commitment's resolved calendar.",
+        "operationId": "commitment_calendar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Commitment id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The calendar the commitment resolves to"
+          },
+          "422": {
+            "description": "No calendar resolves"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:sla:read": []
+          }
+        ]
+      }
+    },
+    "/v1/service-levels/{id}/levels": {
+      "put": {
+        "tags": [
+          "escalation"
+        ],
+        "summary": "Replace a commitment's escalation level set atomically.",
+        "operationId": "replace_levels",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Commitment id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceLevelsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Levels replaced"
+          },
+          "400": {
+            "description": "Malformed level, criteria or action"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:sla:write": []
+          }
+        ]
+      }
+    },
+    "/v1/service-levels/{id}/targets": {
+      "get": {
+        "tags": [
+          "commitments"
+        ],
+        "summary": "Read a commitment's targets.",
+        "operationId": "list_targets",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Commitment id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The target set"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:sla:read": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "commitments"
+        ],
+        "summary": "Replace a commitment's whole target set atomically.",
+        "operationId": "replace_targets",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Commitment id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceTargetsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Targets replaced"
+          },
+          "400": {
+            "description": "Malformed target"
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:sla:write": []
+          }
+        ]
+      }
+    },
+    "/v1/validate/composition": {
+      "post": {
+        "tags": [
+          "validation"
+        ],
+        "summary": "Check a composition before it is submitted.",
+        "operationId": "validate_composition",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompositionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompositionProjection"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "serv8:catalog:item:read": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CalendarDoc": {
+        "type": "object",
+        "description": "One calendar, with its working time and its holidays.",
+        "required": [
+          "name",
+          "timezone",
+          "is_default",
+          "segments",
+          "holidays"
+        ],
+        "properties": {
+          "holidays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HolidayDoc"
+            },
+            "description": "The holidays."
+          },
+          "is_default": {
+            "type": "boolean",
+            "description": "Whether it is the environment's default."
+          },
+          "name": {
+            "type": "string",
+            "description": "The calendar's name, which is how a commitment names it."
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SegmentDoc"
+            },
+            "description": "The working-time segments."
+          },
+          "timezone": {
+            "type": "string",
+            "description": "The timezone."
+          }
+        }
+      },
+      "CommitmentDoc": {
+        "type": "object",
+        "description": "One commitment, with its targets.",
+        "required": [
+          "item_code",
+          "kind",
+          "name",
+          "counterparty_kind",
+          "targets"
+        ],
+        "properties": {
+          "calendar_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its calendar, by name."
+          },
+          "counterparty_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The counterparty record."
+          },
+          "counterparty_kind": {
+            "type": "string",
+            "description": "The counterparty kind."
+          },
+          "item_code": {
+            "type": "string",
+            "description": "The item it covers, by code."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`sla`, `ola` or `uc`."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its display name."
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TargetDoc"
+            },
+            "description": "Its targets."
+          }
+        }
+      },
+      "CompositionBody": {
+        "type": "object",
+        "description": "The body for a composition check.",
+        "properties": {
+          "levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrdinalSpec"
+            },
+            "description": "The escalation levels, when the composition includes a ladder."
+          },
+          "segments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SegmentSpec"
+            },
+            "description": "The calendar segments, when the composition includes a calendar."
+          }
+        }
+      },
+      "CompositionProblem": {
+        "type": "object",
+        "description": "One problem a composition has.",
+        "required": [
+          "field",
+          "problem"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "The field at fault."
+          },
+          "problem": {
+            "type": "string",
+            "description": "What is wrong."
+          }
+        }
+      },
+      "CompositionProjection": {
+        "type": "object",
+        "description": "The projection a composer reads.",
+        "required": [
+          "problems",
+          "acceptable",
+          "editable",
+          "locked"
+        ],
+        "properties": {
+          "acceptable": {
+            "type": "boolean",
+            "description": "Whether the composition may be submitted."
+          },
+          "editable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The fields the composer may still change.\n\nReported so a renderer can lock the rest: a field that will be refused is\nbetter disabled than rejected."
+          },
+          "locked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The fields that are fixed once the composition is valid."
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompositionProblem"
+            },
+            "description": "The problems found. Empty when the composition is valid."
+          }
+        }
+      },
+      "CreateCommitmentRequest": {
+        "type": "object",
+        "description": "The body for attaching a commitment.",
+        "required": [
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "calendar_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The calendar the commitment operates during."
+          },
+          "counterparty_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The counterparty record."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`sla`, `ola` or `uc`."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
+          }
+        }
+      },
+      "CreateItemRequest": {
+        "type": "object",
+        "description": "The body for registering a catalogue item.",
+        "required": [
+          "code",
+          "name"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable code, unique per environment."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Free description."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "owner_group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The group accountable for the service."
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The service family parent."
+          }
+        }
+      },
+      "CriterionSpec": {
+        "type": "object",
+        "description": "One criterion as submitted.",
+        "required": [
+          "field",
+          "operator",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "The field the condition reads."
+          },
+          "operator": {
+            "type": "string",
+            "description": "The comparison."
+          },
+          "value": {
+            "type": "string",
+            "description": "The value compared against."
+          }
+        }
+      },
+      "DeadlineQuery": {
+        "type": "object",
+        "description": "The deadline query.",
+        "required": [
+          "service_level_id",
+          "from",
+          "metric",
+          "request_type",
+          "priority"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "When the clock started, RFC 3339."
+          },
+          "level_ordinal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The level ordinal to compute the firing instant for."
+          },
+          "metric": {
+            "type": "string",
+            "description": "`tto`, `ttu` or `ttr`."
+          },
+          "pending_minutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Accumulated customer-pending minutes."
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Priority 1 to 4.",
+            "minimum": 0
+          },
+          "request_type": {
+            "type": "string",
+            "description": "`incident` or `service_request`."
+          },
+          "service_level_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The commitment whose targets apply."
+          }
+        }
+      },
+      "DefinitionSet": {
+        "type": "object",
+        "description": "A portable definition set.",
+        "required": [
+          "format",
+          "source_env",
+          "items",
+          "calendars",
+          "commitments"
+        ],
+        "properties": {
+          "calendars": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalendarDoc"
+            },
+            "description": "The calendars."
+          },
+          "commitments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CommitmentDoc"
+            },
+            "description": "The commitments."
+          },
+          "format": {
+            "type": "string",
+            "description": "The format marker."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemDoc"
+            },
+            "description": "The catalogue items, parents before children."
+          },
+          "source_env": {
+            "type": "string",
+            "description": "The environment the document was exported from.\n\nRecorded and never used as a target: it is provenance, and an import that\nwrote into the source environment would be a copy rather than a promotion."
+          }
+        }
+      },
+      "EscalationPlanRequest": {
+        "type": "object",
+        "description": "The escalation plan request.",
+        "required": [
+          "service_level_id"
+        ],
+        "properties": {
+          "service_level_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The commitment."
+          }
+        }
+      },
+      "HolidayDoc": {
+        "type": "object",
+        "description": "One holiday.",
+        "required": [
+          "name",
+          "begins_on"
+        ],
+        "properties": {
+          "begins_on": {
+            "type": "string",
+            "description": "Its first day, as `YYYY-MM-DD`."
+          },
+          "ends_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its last day, when it spans more than one."
+          },
+          "name": {
+            "type": "string",
+            "description": "The holiday's name."
+          }
+        }
+      },
+      "IcalSyncResult": {
+        "type": "object",
+        "description": "The outcome of one feed import.",
+        "required": [
+          "added",
+          "updated",
+          "retained",
+          "synced_at"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Holidays added by this run.",
+            "minimum": 0
+          },
+          "retained": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Holidays the feed stopped publishing, left in place deliberately.",
+            "minimum": 0
+          },
+          "synced_at": {
+            "type": "string",
+            "description": "The instant the feed was read."
+          },
+          "updated": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Holidays whose dates changed and were corrected.",
+            "minimum": 0
+          }
+        }
+      },
+      "ImportResult": {
+        "type": "object",
+        "description": "The outcome of an import.",
+        "required": [
+          "items_created",
+          "items_existing",
+          "calendars_created",
+          "commitments_created",
+          "targets_created",
+          "provenance"
+        ],
+        "properties": {
+          "calendars_created": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many calendars were created.",
+            "minimum": 0
+          },
+          "commitments_created": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many commitments were created.",
+            "minimum": 0
+          },
+          "items_created": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many items were created.",
+            "minimum": 0
+          },
+          "items_existing": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many items already existed and were left alone.",
+            "minimum": 0
+          },
+          "provenance": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Provenance"
+            },
+            "description": "The source-to-target identifier pairs, so a reader can see where each\npromoted record came from."
+          },
+          "targets_created": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many targets were created.",
+            "minimum": 0
+          }
+        }
+      },
+      "ItemDoc": {
+        "type": "object",
+        "description": "One catalogue item in the document.",
+        "required": [
+          "code",
+          "name",
+          "lifecycle"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The stable code, unique per environment."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The description."
+          },
+          "lifecycle": {
+            "type": "string",
+            "description": "The lifecycle state."
+          },
+          "name": {
+            "type": "string",
+            "description": "The display name."
+          },
+          "owner_group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The accountable group."
+          },
+          "parent_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The parent item's code, when this is a child."
+          }
+        }
+      },
+      "ItemView": {
+        "type": "object",
+        "description": "A catalogue item as the API exposes it.",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "lifecycle"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Its stable code, unique per environment."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The item."
+          },
+          "lifecycle": {
+            "type": "string",
+            "description": "`pipeline`, `live` or `retired`."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its display name."
+          },
+          "owner_group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The group accountable for the service."
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The service family parent."
+          }
+        }
+      },
+      "LevelSpec": {
+        "type": "object",
+        "description": "One level as submitted.",
+        "required": [
+          "ordinal",
+          "offset_minutes",
+          "criteria_logic"
+        ],
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What it does."
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CriterionSpec"
+            },
+            "description": "When it fires. Empty means it fires on the offset alone."
+          },
+          "criteria_logic": {
+            "type": "string",
+            "description": "`and` or `or`."
+          },
+          "is_active": {
+            "type": "boolean",
+            "description": "Whether it participates."
+          },
+          "offset_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Minutes after the due instant."
+          },
+          "ordinal": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Gap-free order within the commitment."
+          }
+        }
+      },
+      "OperationalStatus": {
+        "type": "object",
+        "description": "The operational lag report.",
+        "required": [
+          "service",
+          "outbox_pending",
+          "outbox_exhausted",
+          "journal_pending",
+          "dlq_depth",
+          "degraded"
+        ],
+        "properties": {
+          "consumer_lag_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long since the service last took in an external signal, in seconds.\n\n`None` for a service that takes no external signal stream. That is the\nhonest answer: a zero would claim a check nobody performs."
+          },
+          "degraded": {
+            "type": "boolean",
+            "description": "Whether any of the three lags has crossed its warning threshold."
+          },
+          "dlq_depth": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The depth of the dead-letter queue, when this service declares one.\n\nA depth rather than a flag: a queue with one stuck message is a puzzle and\na queue with ten thousand is an outage, and the two want different\nattention.",
+            "minimum": 0
+          },
+          "journal_lag_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The oldest unpushed audit row, in seconds."
+          },
+          "journal_pending": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many audit rows are waiting.",
+            "minimum": 0
+          },
+          "outbox_exhausted": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many have exhausted their retry budget.",
+            "minimum": 0
+          },
+          "outbox_lag_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The oldest unrelayed event, in seconds.\n\n`None` means nothing is waiting, which is the healthy answer and is\ndifferent from zero - zero would mean the oldest event has just arrived."
+          },
+          "outbox_pending": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many events are waiting.",
+            "minimum": 0
+          },
+          "service": {
+            "type": "string",
+            "description": "The service that answered."
+          }
+        }
+      },
+      "OrdinalSpec": {
+        "type": "object",
+        "description": "One escalation level as a composer supplies it.",
+        "required": [
+          "ordinal",
+          "offset_minutes"
+        ],
+        "properties": {
+          "offset_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Minutes after the due instant."
+          },
+          "ordinal": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The gap-free order within the commitment, starting at 1."
+          }
+        }
+      },
+      "Provenance": {
+        "type": "object",
+        "description": "One promoted record's provenance.",
+        "required": [
+          "kind",
+          "source_ref",
+          "target_id"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "What kind of record it is."
+          },
+          "source_ref": {
+            "type": "string",
+            "description": "The code or name it carried in the source."
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The new identifier in this environment."
+          }
+        }
+      },
+      "ReplaceLevelsRequest": {
+        "type": "object",
+        "description": "The body for replacing a commitment's escalation levels.",
+        "required": [
+          "levels"
+        ],
+        "properties": {
+          "levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LevelSpec"
+            },
+            "description": "The complete level set."
+          }
+        }
+      },
+      "ReplaceTargetsRequest": {
+        "type": "object",
+        "description": "The body for replacing a commitment's targets.",
+        "required": [
+          "targets"
+        ],
+        "properties": {
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TargetSpec"
+            },
+            "description": "The complete target set."
+          }
+        }
+      },
+      "ResolveCommitmentRequest": {
+        "type": "object",
+        "description": "The commitment resolution request.",
+        "required": [
+          "request_type",
+          "priority",
+          "item_id"
+        ],
+        "properties": {
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The channel it arrived on."
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The catalogue item."
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Priority 1 to 4.",
+            "minimum": 0
+          },
+          "request_type": {
+            "type": "string",
+            "description": "`incident` or `service_request`."
+          },
+          "requester_group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The requester's group."
+          }
+        }
+      },
+      "RetirementBlocker": {
+        "type": "object",
+        "description": "One blocking condition found by the guard.",
+        "required": [
+          "code",
+          "owner",
+          "count",
+          "sample"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The stable code a client branches on."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many records block the retirement.",
+            "minimum": 0
+          },
+          "owner": {
+            "type": "string",
+            "description": "The service that owns the blocking records."
+          },
+          "sample": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A bounded sample of the blocking identifiers.\n\nA sample rather than the whole list: an item with four hundred open\ntickets does not need four hundred identifiers in a refusal, and the\noperator's next move is to open the owner's own list view."
+          }
+        }
+      },
+      "RetirementRefused": {
+        "type": "object",
+        "description": "The body returned when a retirement is refused.",
+        "required": [
+          "error",
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/RetirementBlocker",
+            "description": "The blocking condition, spelled out."
+          },
+          "error": {
+            "type": "string",
+            "description": "The stable code: one of `item_has_open_demand`, `item_has_live_assets`\nor `item_has_active_contracts`."
+          }
+        }
+      },
+      "SegmentDoc": {
+        "type": "object",
+        "description": "One working-time segment.",
+        "required": [
+          "day_of_week",
+          "begins_at",
+          "ends_at"
+        ],
+        "properties": {
+          "begins_at": {
+            "type": "string",
+            "description": "When it opens, as `HH:MM:SS`."
+          },
+          "day_of_week": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The weekday, `0` for Sunday."
+          },
+          "ends_at": {
+            "type": "string",
+            "description": "When it closes."
+          }
+        }
+      },
+      "SegmentSpec": {
+        "type": "object",
+        "description": "One calendar segment as a composer supplies it.",
+        "required": [
+          "day_of_week",
+          "begins_at",
+          "ends_at"
+        ],
+        "properties": {
+          "begins_at": {
+            "type": "string",
+            "description": "Opens at, as `HH:MM:SS`."
+          },
+          "day_of_week": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The weekday, `0` for Sunday."
+          },
+          "ends_at": {
+            "type": "string",
+            "description": "Closes at."
+          }
+        }
+      },
+      "TargetDoc": {
+        "type": "object",
+        "description": "One target.",
+        "required": [
+          "metric",
+          "request_type",
+          "priority",
+          "unit",
+          "value"
+        ],
+        "properties": {
+          "metric": {
+            "type": "string",
+            "description": "`tto`, `ttu` or `ttr`."
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The priority, 1 to 4."
+          },
+          "request_type": {
+            "type": "string",
+            "description": "`incident` or `service_request`."
+          },
+          "unit": {
+            "type": "string",
+            "description": "The unit."
+          },
+          "value": {
+            "type": "number",
+            "format": "double",
+            "description": "The value."
+          }
+        }
+      },
+      "TargetSpec": {
+        "type": "object",
+        "description": "One target as submitted.",
+        "required": [
+          "metric",
+          "request_type",
+          "priority",
+          "value",
+          "unit"
+        ],
+        "properties": {
+          "metric": {
+            "type": "string",
+            "description": "`tto`, `ttu` or `ttr`."
+          },
+          "priority": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Priority 1 to 4.",
+            "minimum": 0
+          },
+          "request_type": {
+            "type": "string",
+            "description": "`incident` or `service_request`."
+          },
+          "unit": {
+            "type": "string",
+            "description": "`minute`, `hour`, `day` or `month`."
+          },
+          "value": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The magnitude."
+          }
+        }
+      },
+      "WorkflowRequest": {
+        "type": "object",
+        "description": "The body for binding a request contract to an item.",
+        "required": [
+          "request_schema",
+          "fulfilment_kind"
+        ],
+        "properties": {
+          "fulfilment_kind": {
+            "type": "string",
+            "description": "Who or what fulfils it: `agent`, `manual` or `flow`."
+          },
+          "fulfilment_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The fulfilment target, required for everything except `manual`."
+          },
+          "request_schema": {
+            "description": "A JSON Schema describing what a request must carry."
+          }
+        }
+      },
+      "WorkflowView": {
+        "type": "object",
+        "description": "The bound contract, as the API exposes it.",
+        "required": [
+          "item_id",
+          "request_schema",
+          "fulfilment_kind"
+        ],
+        "properties": {
+          "fulfilment_kind": {
+            "type": "string",
+            "description": "The fulfilment kind."
+          },
+          "fulfilment_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The fulfilment target."
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The item the contract is bound to."
+          },
+          "request_schema": {
+            "description": "The stored schema."
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "health",
+      "description": "Liveness"
+    },
+    {
+      "name": "status",
+      "description": "Operational lags"
+    },
+    {
+      "name": "definitions",
+      "description": "Export and import a definition set"
+    },
+    {
+      "name": "items",
+      "description": "Catalogue items and their lifecycle"
+    },
+    {
+      "name": "commitments",
+      "description": "Commitments and their targets"
+    },
+    {
+      "name": "escalation",
+      "description": "Escalation rule sets"
+    },
+    {
+      "name": "calendars",
+      "description": "Working-time calendars"
+    },
+    {
+      "name": "evaluation",
+      "description": "Commitment resolution, escalation plan and the deadline helper"
+    }
+  ]
+}
