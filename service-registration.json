@@ -1,0 +1,17 @@
+{
+  "vertical": "serv8",
+  "services": [
+    {
+      "service_type": "serv8:catalog",
+      "binary": "serv8-catalog",
+      "subdomain": "catalog",
+      "health_path": "/v1/health",
+      "exposure": "internal",
+      "start_priority": 10,
+      "telemetry_property": {
+        "slug": "catalog",
+        "name": "Serv8:Catalog Telemetry"
+      }
+    }
+  ]
+}
