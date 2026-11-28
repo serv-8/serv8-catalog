@@ -394,5 +394,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
     catalog.sla_selection_rules, catalog.sla_rule_criteria,
     catalog.calendars, catalog.calendar_segments, catalog.holidays,
     catalog.calendar_holidays, catalog.catalogue_workflows,
-    catalog.outbox, catalog.audit_journal
+    catalog.outbox
+    TO serv8_catalog_service;
+
+-- The audit journal is append-only to the service and updatable only for
+-- the relay watermark. No DELETE: an audit trail that can be deleted is
+-- not an audit trail, and the pusher is what marks a row delivered.
+GRANT SELECT, INSERT, UPDATE (pushed, pushed_at) ON catalog.audit_journal
     TO serv8_catalog_service;
