@@ -217,6 +217,71 @@ pub struct TargetDoc {
     pub value: f64,
 }
 
+/// Why an import cannot proceed as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportRefusal {
+    /// The document declares a format this service does not read.
+    WrongFormat {
+        /// What the document declared.
+        declared: String,
+    },
+    /// The document references a code this environment does not have.
+    UnresolvedReference {
+        /// What kind of record was being resolved.
+        kind: &'static str,
+        /// The code it named.
+        code: String,
+    },
+}
+
+impl ImportRefusal {
+    /// The sentence an operator reads.
+    pub fn message(&self) -> String {
+        match self {
+            Self::WrongFormat { declared } => format!(
+                "the document declares format '{declared}'; this service reads '{PROMOTION_FORMAT}'"
+            ),
+            Self::UnresolvedReference { kind, code } => {
+                format!("the document names {kind} '{code}', which this environment does not have")
+            }
+        }
+    }
+}
+
+/// Check that a document is one this service can read.
+///
+/// Separate from the import so a caller can refuse before opening a transaction,
+/// and so the refusal is testable without a database.
+pub fn check_format(format: &str) -> Result<(), ImportRefusal> {
+    if format == PROMOTION_FORMAT {
+        Ok(())
+    } else {
+        Err(ImportRefusal::WrongFormat {
+            declared: format.to_string(),
+        })
+    }
+}
+
+/// Resolve a code against what the import has already established.
+///
+/// The link travels by code rather than by identifier because identifiers are
+/// environment-local: an identifier in the document would resolve to nothing in
+/// the target, or worse to something else. A code that resolves to nothing is a
+/// refusal rather than a skip - a half-applied document leaves commitments to
+/// services that do not exist.
+pub fn resolve_reference<'a, T>(
+    resolved: &'a std::collections::HashMap<String, T>,
+    kind: &'static str,
+    code: &str,
+) -> Result<&'a T, ImportRefusal> {
+    resolved
+        .get(code)
+        .ok_or_else(|| ImportRefusal::UnresolvedReference {
+            kind,
+            code: code.to_string(),
+        })
+}
+
 /// The outcome of an import.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ImportResult {
@@ -699,39 +764,6 @@ pub async fn import_definitions(
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_document_of_another_format_is_refused_rather_than_misread() {
-        // An importer that guesses at an unfamiliar format is an importer that
-        // creates records nobody meant to create.
-        let mut doc = sample();
-        doc.format = "serv8.catalog.definitions/0".into();
-        assert_ne!(doc.format, PROMOTION_FORMAT);
-        assert_eq!(PROMOTION_FORMAT, "serv8.catalog.definitions/1");
-    }
-
-    #[test]
-    fn the_source_environment_is_provenance_and_never_a_target() {
-        // An import that wrote into its own source would be a copy, not a
-        // promotion, and the two environments would then differ only by accident.
-        let doc = sample();
-        let source = Uuid::parse_str(&doc.source_env).expect("the sample names a real env");
-        // The import handler writes with the caller's env_id throughout; the
-        // source value appears only in the exported document.
-        assert_ne!(source, Uuid::nil());
-    }
-
-    #[test]
-    fn a_link_is_carried_by_code_because_identifiers_are_environment_local() {
-        // The whole reason the document names parents and items by code: the
-        // target environment's identifiers are different, so an identifier in the
-        // document would resolve to nothing or, worse, to something else.
-        let doc = sample();
-        assert!(doc.items.iter().any(|i| i.parent_code.is_some()));
-        for commitment in &doc.commitments {
-            assert!(!commitment.item_code.is_empty());
-        }
-    }
-
     fn sample() -> DefinitionSet {
         DefinitionSet {
             format: PROMOTION_FORMAT.into(),
@@ -784,6 +816,178 @@ mod tests {
                     value: 4.0,
                 }],
             }],
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // The format gate
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn a_document_of_this_format_is_accepted() {
+        assert_eq!(check_format(PROMOTION_FORMAT), Ok(()));
+    }
+
+    #[test]
+    fn a_document_of_another_format_is_refused_rather_than_misread() {
+        // An importer that guesses at an unfamiliar format is an importer that
+        // creates records nobody meant to create.
+        let refused = check_format("serv8.catalog.definitions/0").unwrap_err();
+        assert!(matches!(refused, ImportRefusal::WrongFormat { .. }));
+        assert!(refused.message().contains("definitions/0"));
+    }
+
+    #[test]
+    fn an_empty_format_is_refused() {
+        // A document that says nothing about its shape is not one to interpret.
+        assert!(check_format("").is_err());
+    }
+
+    #[test]
+    fn the_format_marker_is_versioned() {
+        // The trailing version is what lets a later importer recognise an earlier
+        // document rather than guessing at its fields.
+        assert!(PROMOTION_FORMAT.ends_with("/1"));
+        assert!(PROMOTION_FORMAT.starts_with("serv8.catalog."));
+    }
+
+    #[test]
+    fn a_format_that_differs_only_in_version_is_refused() {
+        // The check is exact. A future document is not this one, and reading it
+        // with today's rules would silently drop the fields it added.
+        assert!(check_format(&PROMOTION_FORMAT.replace("/1", "/2")).is_err());
+    }
+
+    // -----------------------------------------------------------------------
+    // Reference resolution
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn a_code_that_resolves_yields_its_record() {
+        let mut resolved = std::collections::HashMap::new();
+        resolved.insert("SVC-PAY".to_string(), 7u32);
+        assert_eq!(resolve_reference(&resolved, "item", "SVC-PAY"), Ok(&7));
+    }
+
+    #[test]
+    fn a_code_that_does_not_resolve_is_refused_rather_than_skipped() {
+        // A half-applied document leaves an environment with commitments to
+        // services that do not exist, and an operator with no way to tell which
+        // half landed.
+        let resolved: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+        let refused = resolve_reference(&resolved, "item", "SVC-NOPE").unwrap_err();
+        assert!(matches!(
+            refused,
+            ImportRefusal::UnresolvedReference { kind: "item", .. }
+        ));
+        assert!(refused.message().contains("SVC-NOPE"));
+    }
+
+    #[test]
+    fn the_refusal_names_the_kind_of_record_it_wanted() {
+        // An operator needs to know whether they are missing an item, a calendar
+        // or a commitment.
+        let resolved: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+        for kind in ["item", "calendar", "commitment"] {
+            let refused = resolve_reference(&resolved, kind, "X").unwrap_err();
+            assert!(refused.message().contains(kind), "kind {kind}");
+        }
+    }
+
+    #[test]
+    fn resolution_is_exact_rather_than_a_prefix() {
+        // A prefix match would attach a commitment to whichever item happened to
+        // share the first few characters.
+        let mut resolved = std::collections::HashMap::new();
+        resolved.insert("SVC-PAY-EXTRA".to_string(), 1u32);
+        assert!(resolve_reference(&resolved, "item", "SVC-PAY").is_err());
+    }
+
+    // -----------------------------------------------------------------------
+    // The document's shape
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn the_source_environment_is_provenance_and_never_a_target() {
+        // An import that wrote into its own source would be a copy, not a
+        // promotion, and the two environments would then differ only by accident.
+        let doc = sample();
+        let source = Uuid::parse_str(&doc.source_env).expect("the sample names a real env");
+        assert_ne!(source, Uuid::nil());
+    }
+
+    #[test]
+    fn links_are_carried_by_code_because_identifiers_are_environment_local() {
+        // The whole reason the document names parents, items and calendars by
+        // code: the target environment's identifiers are different.
+        let doc = sample();
+        assert!(doc.items.iter().any(|i| i.parent_code.is_some()));
+        for commitment in &doc.commitments {
+            assert!(!commitment.item_code.is_empty());
+            assert!(commitment.calendar_name.is_some());
+        }
+    }
+
+    #[test]
+    fn every_item_link_points_at_a_code_the_document_carries() {
+        // A document whose own links do not resolve is refused in full, so the
+        // check is worth stating here where the fixture is visible.
+        let doc = sample();
+        let codes: Vec<&str> = doc.items.iter().map(|i| i.code.as_str()).collect();
+        for item in &doc.items {
+            if let Some(parent) = item.parent_code.as_deref() {
+                assert!(codes.contains(&parent), "parent {parent} is missing");
+            }
+        }
+        let calendars: Vec<&str> = doc.calendars.iter().map(|c| c.name.as_str()).collect();
+        for commitment in &doc.commitments {
+            assert!(codes.contains(&commitment.item_code.as_str()));
+            if let Some(name) = commitment.calendar_name.as_deref() {
+                assert!(calendars.contains(&name), "calendar {name} is missing");
+            }
+        }
+    }
+
+    #[test]
+    fn a_document_round_trips_through_serde() {
+        // The document is the wire format, so a shape that cannot be read back is
+        // a shape no importer can accept.
+        let doc = sample();
+        let json = serde_json::to_value(&doc).expect("the document serializes");
+        let back: DefinitionSet = serde_json::from_value(json).expect("it deserializes");
+        assert_eq!(back.format, doc.format);
+        assert_eq!(back.items.len(), doc.items.len());
+        assert_eq!(back.calendars.len(), doc.calendars.len());
+        assert_eq!(back.commitments.len(), doc.commitments.len());
+    }
+
+    #[test]
+    fn an_absent_optional_field_deserializes() {
+        // Promotion documents are written by hand as often as they are exported,
+        // so a missing optional field must not be a parse error.
+        let minimal = serde_json::json!({
+            "format": PROMOTION_FORMAT,
+            "source_env": "00000000-0000-0000-0000-000000000000",
+            "items": [{"code":"A","name":"A","lifecycle":"live"}],
+            "calendars": [],
+            "commitments": []
+        });
+        let doc: DefinitionSet =
+            serde_json::from_value(minimal).expect("a minimal document parses");
+        assert_eq!(doc.items.len(), 1);
+        assert!(doc.items[0].description.is_none());
+        assert!(doc.items[0].parent_code.is_none());
+    }
+
+    #[test]
+    fn every_lifecycle_a_document_may_carry_is_representable() {
+        // The export writes whatever the source holds, so the document type must
+        // carry the whole vocabulary rather than a subset.
+        for lifecycle in ["pipeline", "live", "retired"] {
+            let mut doc = sample();
+            doc.items[0].lifecycle = lifecycle.to_string();
+            let json = serde_json::to_value(&doc).expect("serializes");
+            assert_eq!(json["items"][0]["lifecycle"], lifecycle);
         }
     }
 }

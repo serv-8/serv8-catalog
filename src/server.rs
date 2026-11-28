@@ -87,6 +87,10 @@ pub fn routes(router: axum::Router<AppState>) -> axum::Router<AppState> {
             post(handlers::advance_lifecycle),
         )
         .route(
+            "/v1/validate/composition",
+            post(crate::validate::validate_composition),
+        )
+        .route(
             "/v1/definitions/export",
             get(crate::promotion::export_definitions),
         )
