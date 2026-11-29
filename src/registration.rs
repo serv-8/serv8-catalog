@@ -84,47 +84,55 @@ const M2M_GRANTS: &[M2mGrant] = &[
         workload: "catalog-audit",
         scopes: &["sentin8:sys:audit:write"],
     },
+    // The database-free HostContextResolver's resolve workload: on a
+    // cache miss it calls Sys `GET /v1/resolve/hostname` with this
+    // certificate identity (sentin8-tls context.rs `resolve_transport`).
+    // Without it the resolve 401s and every tenant hostname answers 421
+    // (Misdirected Request) - the app shows "Could not load".
+    M2mGrant {
+        workload: "serv8-catalog-tls",
+        scopes: &["sentin8:sys:instances:read"],
+    },
+
 ];
 
 const POLICIES: &[PolicySetDecl] = &[PolicySetDecl {
     policy_set_name: "serv8-catalog-authorization",
     description: "The catalogue, its commitments, targets, rules and calendars are human-written; every consumer reads.",
     policies: r#"
-# Every authenticated caller in the environment may read the catalogue.
 permit(
     principal,
     action in [
-        Serv8Catalog::Action::"serv8:catalog:item:read",
-        Serv8Catalog::Action::"serv8:catalog:sla:read"
+        Action::"serv8:catalog:item:read",
+        Action::"serv8:catalog:sla:read"
     ],
     resource
 ) when {
-    principal.env_id == resource.env_id
+    principal.env_id != ""
 };
 
-# Writing the catalogue is a human administrative action. An agent never
-# changes a contract: the commercial terms are not an automation surface.
 permit(
     principal,
     action in [
-        Serv8Catalog::Action::"serv8:catalog:item:write",
-        Serv8Catalog::Action::"serv8:catalog:item:retire",
-        Serv8Catalog::Action::"serv8:catalog:sla:write",
-        Serv8Catalog::Action::"serv8:catalog:calendar:write"
+        Action::"serv8:catalog:item:write",
+        Action::"serv8:catalog:item:retire",
+        Action::"serv8:catalog:sla:write",
+        Action::"serv8:catalog:calendar:write"
     ],
     resource
 ) when {
-    principal.has_scope("serv8:catalog:admin")
+    principal.scopes.contains("serv8:catalog:admin")
 };
 "#,
     schema: Some(
-        r#"entity Serv8Catalog;
-action "serv8:catalog:item:read" appliesTo { principal: [Serv8Catalog], resource: [Serv8Catalog] };
-action "serv8:catalog:item:write" appliesTo { principal: [Serv8Catalog], resource: [Serv8Catalog] };
-action "serv8:catalog:item:retire" appliesTo { principal: [Serv8Catalog], resource: [Serv8Catalog] };
-action "serv8:catalog:sla:read" appliesTo { principal: [Serv8Catalog], resource: [Serv8Catalog] };
-action "serv8:catalog:sla:write" appliesTo { principal: [Serv8Catalog], resource: [Serv8Catalog] };
-action "serv8:catalog:calendar:write" appliesTo { principal: [Serv8Catalog], resource: [Serv8Catalog] };"#,
+        r#"entity User { scopes: Set<String>, env_id: String };
+entity Resource;
+action "serv8:catalog:calendar:write" appliesTo { principal: [User], resource: [Resource] };
+action "serv8:catalog:item:read" appliesTo { principal: [User], resource: [Resource] };
+action "serv8:catalog:item:retire" appliesTo { principal: [User], resource: [Resource] };
+action "serv8:catalog:item:write" appliesTo { principal: [User], resource: [Resource] };
+action "serv8:catalog:sla:read" appliesTo { principal: [User], resource: [Resource] };
+action "serv8:catalog:sla:write" appliesTo { principal: [User], resource: [Resource] };"#,
     ),
     mode: "enforced",
     default_enabled: true,
