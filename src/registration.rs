@@ -176,6 +176,7 @@ pub fn print(section: Option<String>) -> anyhow::Result<()> {
         service_type: "serv8:catalog",
         subdomain: "catalog",
         health_path: "/v1/health",
+        exposure: "internal",
         admin_scopes: ADMIN_SCOPES,
         error_codes: &[],
         consent_providers: &[],
