@@ -111,17 +111,45 @@ permit(
     principal.env_id != ""
 };
 
+// Writes: the action's OWN scope is what an app requests at sign-in
+// (`serv8:catalog:item:write` in the Admin app's OAuth defaults), so gating on
+// the vertical admin scope alone refused every real app write. Each action
+// therefore accepts its own scope, and the vertical admin scope stays as the
+// operator/CLI path (the bank8 house pattern).
 permit(
     principal,
-    action in [
-        Action::"serv8:catalog:item:write",
-        Action::"serv8:catalog:item:retire",
-        Action::"serv8:catalog:sla:write",
-        Action::"serv8:catalog:calendar:write"
-    ],
+    action == Action::"serv8:catalog:item:write",
     resource
 ) when {
-    principal.scopes.contains("serv8:catalog:admin")
+    principal.scopes.contains("serv8:catalog:item:write")
+    || principal.scopes.contains("serv8:catalog:admin")
+};
+
+permit(
+    principal,
+    action == Action::"serv8:catalog:item:retire",
+    resource
+) when {
+    principal.scopes.contains("serv8:catalog:item:retire")
+    || principal.scopes.contains("serv8:catalog:admin")
+};
+
+permit(
+    principal,
+    action == Action::"serv8:catalog:sla:write",
+    resource
+) when {
+    principal.scopes.contains("serv8:catalog:sla:write")
+    || principal.scopes.contains("serv8:catalog:admin")
+};
+
+permit(
+    principal,
+    action == Action::"serv8:catalog:calendar:write",
+    resource
+) when {
+    principal.scopes.contains("serv8:catalog:calendar:write")
+    || principal.scopes.contains("serv8:catalog:admin")
 };
 "#,
     schema: Some(

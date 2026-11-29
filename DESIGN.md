@@ -74,7 +74,7 @@ graph TD
     BUS --> CHG
     CAT -.->|"verify token"| AUTH
     CAT -->|"POST /v1/audit"| SYS
-    DASH -->|"RFW catalogue + SLA pages"| CAT
+    DASH -->|"SDUI catalogue + SLA pages"| CAT
 ```
 
 ### Container view
