@@ -277,7 +277,7 @@ pub async fn insert_service_level(
         "ola" => "internal_team",
         _ => "supplier",
     };
-    sqlx::query_scalar(
+    let id = sqlx::query_scalar(
         r#"INSERT INTO catalog.service_levels
              (env_id, item_id, kind, name, counterparty_kind, counterparty_id, calendar_id)
            VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -291,7 +291,34 @@ pub async fn insert_service_level(
     .bind(counterparty_id)
     .bind(calendar_id)
     .fetch_one(&mut *conn)
-    .await
+    .await?;
+
+    // A commitment with no selection rule can never be resolved: the resolver
+    // matches rules, so an unreferenced service level is invisible to every
+    // ticket and the triage records no commitment at all. The first commitment
+    // for an item therefore becomes the FALLBACK rule - the contract that
+    // applies when nothing more specific matches - so the definition is usable
+    // the moment it is created. Later commitments stay selectable by adding
+    // criteria to their own rules.
+    let existing: i64 = sqlx::query_scalar(
+        r#"SELECT count(*) FROM catalog.sla_selection_rules WHERE env_id = $1"#,
+    )
+    .bind(env_id)
+    .fetch_one(&mut *conn)
+    .await?;
+    if existing == 0 {
+        sqlx::query(
+            r#"INSERT INTO catalog.sla_selection_rules
+                 (env_id, ordinal, service_level_id, criteria_logic, is_fallback)
+               VALUES ($1, 0, $2, 'and', true)"#,
+        )
+        .bind(env_id)
+        .bind(id)
+        .execute(&mut *conn)
+        .await?;
+    }
+
+    Ok(id)
 }
 
 /// A target as submitted.

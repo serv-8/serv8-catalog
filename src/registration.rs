@@ -102,20 +102,14 @@ const POLICIES: &[PolicySetDecl] = &[PolicySetDecl {
     policies: r#"
 permit(
     principal,
-    action in [
-        Action::"serv8:catalog:item:read",
-        Action::"serv8:catalog:sla:read"
-    ],
+    action == Action::"serv8:catalog:item:read",
     resource
 ) when {
     principal.env_id != ""
+    && (principal.scopes.contains("serv8:catalog:item:read")
+        || principal.scopes.contains("serv8:catalog:admin"))
 };
 
-// Writes: the action's OWN scope is what an app requests at sign-in
-// (`serv8:catalog:item:write` in the Admin app's OAuth defaults), so gating on
-// the vertical admin scope alone refused every real app write. Each action
-// therefore accepts its own scope, and the vertical admin scope stays as the
-// operator/CLI path (the bank8 house pattern).
 permit(
     principal,
     action == Action::"serv8:catalog:item:write",
@@ -132,6 +126,16 @@ permit(
 ) when {
     principal.scopes.contains("serv8:catalog:item:retire")
     || principal.scopes.contains("serv8:catalog:admin")
+};
+
+permit(
+    principal,
+    action == Action::"serv8:catalog:sla:read",
+    resource
+) when {
+    principal.env_id != ""
+    && (principal.scopes.contains("serv8:catalog:sla:read")
+        || principal.scopes.contains("serv8:catalog:admin"))
 };
 
 permit(
